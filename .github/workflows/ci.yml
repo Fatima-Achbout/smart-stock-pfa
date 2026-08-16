@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint (ruff)
+        run: ruff check app tests scripts
+      - name: Types (mypy strict)
+        run: mypy app
+      - name: Security (bandit)
+        run: bandit -r app -q
+      - name: Dependencies (pip-audit)
+        run: pip-audit --strict
+      - name: Tests + coverage
+        run: >-
+          pytest tests/ -q
+          --cov=app/domain --cov=app/application
+          --cov-fail-under=85 --cov-report=xml
+      - name: Evaluation harness (régression des métriques)
+        run: python scripts/run_evaluation.py

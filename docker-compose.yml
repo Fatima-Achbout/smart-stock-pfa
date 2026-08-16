@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: smartstock
+      POSTGRES_PASSWORD: ${SSA_DB_PASSWORD:?SSA_DB_PASSWORD requis}
+      POSTGRES_DB: smartstock
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartstock"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [backend]
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SSA_DATABASE_URL: postgresql+psycopg://smartstock:${SSA_DB_PASSWORD}@db:5432/smartstock
+      SSA_API_KEY: ${SSA_API_KEY:?SSA_API_KEY requis}
+      SSA_ENVIRONMENT: production
+      SSA_RISK_MODEL_NAME: discrete_bn
+    ports:
+      - "8000:8000"
+    networks: [backend]
+    read_only: true
+    tmpfs: [/tmp]
+
+  dashboard:
+    build: .
+    command: streamlit run app/dashboard/app.py --server.port 8501 --server.address 0.0.0.0
+    depends_on: [api]
+    environment:
+      SSA_API_URL: http://api:8000
+      SSA_API_KEY: ${SSA_API_KEY}
+    ports:
+      - "8501:8501"
+    networks: [backend]
+
+volumes:
+  pgdata:
+
+networks:
+  backend:
+    driver: bridge
