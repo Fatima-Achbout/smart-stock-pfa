@@ -56,5 +56,15 @@ class EvaluationRead(BaseModel):
     action_ids: list[str]
 
 
+class ActionRead(BaseModel):
+    id: str
+    event_id: str
+    agent_name: str
+    action_type: str
+    payload: dict
+    status: str
+    created_at: str  # ISO 8601
+
+
 class ErrorResponse(BaseModel):
     detail: str

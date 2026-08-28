@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.deps import get_session, get_use_case
 from app.api.schemas import (
+    ActionRead,
     ErrorResponse,
     EvaluateRequest,
     EvaluationRead,
@@ -25,7 +26,7 @@ from app.domain.entities import Product
 from app.domain.value_objects import Quantity
 from app.infrastructure.persistence.database import build_session_factory
 from app.infrastructure.persistence.models import Base
-from app.infrastructure.persistence.repositories import SqlProductRepository
+from app.infrastructure.persistence.repositories import SqlProductRepository, SqlActionRepository
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("smart_stock.api")
@@ -152,6 +153,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             overstock_probability=round(evaluation.overstock_probability, 4),
             events_emitted=[e.event_type for e in events],
             action_ids=action_ids,
+        )
+
+    @app.get(
+        "/actions/{action_id}",
+        response_model=ActionRead,
+        responses={401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
+        tags=["actions"],
+    )
+    def get_action(
+        action_id: str,
+        _key: str = Depends(require_api_key),
+        session=Depends(get_session),
+    ) -> ActionRead:
+        repo = SqlActionRepository(session)
+        # list_for_event ne convient pas ici — on cherche par ID d'action directement
+        from app.infrastructure.persistence import models as m
+        from sqlalchemy import select
+        import json
+
+        row = session.scalars(
+            select(m.OrchestratorActionRow).where(m.OrchestratorActionRow.id == action_id)
+        ).first()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Action introuvable") from None
+        return ActionRead(
+            id=row.id,
+            event_id=row.event_id,
+            agent_name=row.agent_name,
+            action_type=row.action_type,
+            payload=json.loads(row.payload),
+            status=row.status,
+            created_at=row.created_at.isoformat(),
         )
 
     @app.exception_handler(Exception)
